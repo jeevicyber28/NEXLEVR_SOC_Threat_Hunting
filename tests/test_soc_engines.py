@@ -12,11 +12,13 @@ from alert_engine import evaluate_alert_rules  # noqa: E402
 
 
 class TestTrafficAnalysis(unittest.TestCase):
-    def test_detects_three_critical_anomalies(self):
+    def test_detects_critical_traffic_anomalies(self):
         csv_path = ROOT / "beginner_level" / "task2_traffic_patterns" / "sample_traffic_dataset.csv"
         anomalies, baseline = analyze_traffic(str(csv_path))
         self.assertGreater(baseline, 0)
-        self.assertEqual(len(anomalies), 3)
+        self.assertEqual(len(anomalies), 4)
+        dates = {row["date"] for row, _z, _diff in anomalies}
+        self.assertEqual(dates, {"2026-11-04", "2026-11-12", "2026-11-18", "2026-11-19"})
         for row, _z, diff_pct in anomalies:
             self.assertGreaterEqual(abs(diff_pct), 70.0)
             self.assertIn("date", row)
