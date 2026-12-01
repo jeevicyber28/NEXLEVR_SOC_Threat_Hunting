@@ -155,6 +155,16 @@ NEXLEVR-SOC-Threat-Hunting/
 
 ---
 
+## Automated Verification
+
+Run the unit tests covering traffic anomaly detection and SOC alert rule evaluation:
+
+```bash
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+---
+
 ## Verification & Author Information
 
 - **Intern Name:** Jeeviraj V
