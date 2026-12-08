@@ -1,14 +1,19 @@
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "beginner_level" / "task2_traffic_patterns"))
 sys.path.insert(0, str(ROOT / "intermediate_level" / "task2_alert_rules"))
+sys.path.insert(0, str(ROOT / "intermediate_level" / "task3_ai_review_triage"))
+sys.path.insert(0, str(ROOT / "advanced_level" / "task2_ai_monitoring_assistant"))
 
 from traffic_analysis import analyze_traffic  # noqa: E402
 from alert_engine import evaluate_alert_rules  # noqa: E402
+from ai_triage_engine import evaluate_triage_accuracy  # noqa: E402
+from ai_monitoring_assistant import AIMonitoringAssistant  # noqa: E402
 
 
 class TestTrafficAnalysis(unittest.TestCase):
@@ -22,6 +27,28 @@ class TestTrafficAnalysis(unittest.TestCase):
         for row, _z, diff_pct in anomalies:
             self.assertGreaterEqual(abs(diff_pct), 70.0)
             self.assertIn("date", row)
+
+    def test_handles_small_and_empty_datasets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_csv = Path(tmp) / "empty.csv"
+            empty_csv.write_text(
+                "Date,Sessions,Users,Pageviews,Bounce_Rate_Pct,Avg_Duration_Sec,Error_5xx_Pct,Bot_Probability_Score\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(analyze_traffic(str(empty_csv)), ([], 0.0))
+
+            small_csv = Path(tmp) / "small.csv"
+            small_csv.write_text(
+                "\n".join([
+                    "Date,Sessions,Users,Pageviews,Bounce_Rate_Pct,Avg_Duration_Sec,Error_5xx_Pct,Bot_Probability_Score",
+                    "2026-12-01,100,80,200,40.0,60.0,0.1,0.05",
+                    "2026-12-02,100,80,200,40.0,60.0,0.1,0.05",
+                ]),
+                encoding="utf-8",
+            )
+            anomalies, baseline = analyze_traffic(str(small_csv))
+            self.assertEqual(anomalies, [])
+            self.assertAlmostEqual(baseline, 100.0)
 
 
 class TestAlertEngine(unittest.TestCase):
@@ -57,6 +84,54 @@ class TestAlertEngine(unittest.TestCase):
             }
         }
         self.assertEqual(evaluate_alert_rules(healthy), [])
+
+    def test_zero_baseline_and_missing_review_fields_do_not_crash(self):
+        sparse = {
+            "metrics": {
+                "traffic_sessions_current": 0,
+                "traffic_sessions_baseline": 0,
+                "social_review": {"rating": None, "author_followers": None, "text": None},
+            }
+        }
+        self.assertEqual(evaluate_alert_rules(sparse), [])
+
+
+class TestTriageAndAssistant(unittest.TestCase):
+    def test_triage_accuracy_benchmark_and_empty_csv(self):
+        csv_path = ROOT / "intermediate_level" / "task3_ai_review_triage" / "reviews_triage_comparison.csv"
+        stats = evaluate_triage_accuracy(str(csv_path))
+        self.assertGreater(stats["total"], 0)
+        self.assertGreaterEqual(stats["accuracy_pct"], 0.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_csv = Path(tmp) / "empty.csv"
+            empty_csv.write_text(
+                "Message_ID,Customer_Message,Human_Urgency,Human_Topic,AI_Urgency,AI_Topic,Agreement_Status,AI_Error_Analysis\n",
+                encoding="utf-8",
+            )
+            empty_stats = evaluate_triage_accuracy(str(empty_csv))
+            self.assertEqual(empty_stats["total"], 0)
+            self.assertEqual(empty_stats["accuracy_pct"], 0.0)
+
+    def test_monitoring_assistant_handles_sparse_signals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sparse_json = Path(tmp) / "sparse.json"
+            sparse_json.write_text(
+                json.dumps({
+                    "date": "2026-12-08",
+                    "signals": {
+                        "customer_feedback": [{"rating": 1}],
+                        "social_mentions": [{"text": "webhook timeout observed"}],
+                        "threat_and_security": {},
+                    },
+                }),
+                encoding="utf-8",
+            )
+            assistant = AIMonitoringAssistant(str(sparse_json))
+            summary = assistant.generate_executive_summary()
+            self.assertEqual(summary["date"], "2026-12-08")
+            self.assertEqual(len(summary["action_items"]), 2)
+            self.assertIn("N/A", summary["key_highlights"][1])
 
 
 if __name__ == "__main__":
