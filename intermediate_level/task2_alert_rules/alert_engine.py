@@ -9,28 +9,37 @@ def evaluate_alert_rules(telemetry_data: Dict[str, Any]) -> List[Dict[str, Any]]
     fired_alerts = []
 
     # Rule 1: Traffic Collapse >= 30%
-    curr_traffic = metrics.get("traffic_sessions_current", 0)
-    base_traffic = metrics.get("traffic_sessions_baseline", 1)
-    traffic_drop_pct = ((base_traffic - curr_traffic) / base_traffic) * 100
-    if traffic_drop_pct >= 30.0:
-        fired_alerts.append({
-            "rule_id": "ALERT-RULE-001",
-            "name": "Traffic Volume Collapse",
-            "severity": "P1 - Critical",
-            "evidence": f"Traffic dropped by {traffic_drop_pct:.1f}% below baseline ({curr_traffic} vs {base_traffic} expected)",
-            "false_alarm_risk": "12% (Check holidays, maintenance window)"
-        })
+    curr_traffic = metrics.get("traffic_sessions_current", 0) or 0
+    base_traffic = metrics.get("traffic_sessions_baseline", 0) or 0
+    if base_traffic > 0:
+        traffic_drop_pct = ((base_traffic - curr_traffic) / base_traffic) * 100
+        if traffic_drop_pct >= 30.0:
+            fired_alerts.append({
+                "rule_id": "ALERT-RULE-001",
+                "name": "Traffic Volume Collapse",
+                "severity": "P1 - Critical",
+                "evidence": f"Traffic dropped by {traffic_drop_pct:.1f}% below baseline ({curr_traffic} vs {base_traffic} expected)",
+                "false_alarm_risk": "12% (Check holidays, maintenance window)"
+            })
 
     # Rule 2: Escalated Negative Sentiment
-    rev = metrics.get("social_review", {})
+    rev = metrics.get("social_review") or {}
     keywords = ["breach", "scam", "data leak", "down", "unauthorized"]
-    has_keyword = any(re.search(rf"\b{k}\b", rev.get("text", ""), re.I) for k in keywords)
-    if rev.get("rating", 5) <= 1 and rev.get("author_followers", 0) > 500 and has_keyword:
+    has_keyword = any(re.search(rf"\b{k}\b", rev.get("text", "") or "", re.I) for k in keywords)
+    rating = rev.get("rating", 5)
+    followers = rev.get("author_followers", 0)
+    if (
+        isinstance(rating, (int, float))
+        and isinstance(followers, (int, float))
+        and rating <= 1
+        and followers > 500
+        and has_keyword
+    ):
         fired_alerts.append({
             "rule_id": "ALERT-RULE-002",
             "name": "Negative Sentiment & Brand Crisis",
             "severity": "P2 - High",
-            "evidence": f"1-star review by account with {rev.get('author_followers')} followers containing critical risk terms",
+            "evidence": f"1-star review by account with {followers} followers containing critical risk terms",
             "false_alarm_risk": "18% (Verify sarcasm, brand name collision)"
         })
 

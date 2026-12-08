@@ -20,7 +20,7 @@ def evaluate_triage_accuracy(csv_path: str):
                 err_category = r["AI_Error_Analysis"].split(":")[0]
                 error_types[err_category] += 1
 
-    accuracy_pct = (matches / total) * 100
+    accuracy_pct = (matches / total) * 100 if total > 0 else 0.0
 
     print("=" * 70)
     print("      AI-ASSISTED CUSTOMER REVIEW TRIAGE ACCURACY BENCHMARK")
@@ -42,6 +42,14 @@ def evaluate_triage_accuracy(csv_path: str):
         print(f"   Human Ground Truth : Urgency: {m['Human_Urgency']} | Topic: {m['Human_Topic']}")
         print(f"   AI Model Prediction: Urgency: {m['AI_Urgency']} | Topic: {m['AI_Topic']}")
         print(f"   Analysis: {m['AI_Error_Analysis']}")
+
+    return {
+        "total": total,
+        "matches": matches,
+        "mismatches": len(mismatches),
+        "accuracy_pct": accuracy_pct,
+        "error_types": dict(error_types),
+    }
 
 
 if __name__ == "__main__":

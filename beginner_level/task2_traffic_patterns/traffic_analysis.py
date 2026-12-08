@@ -19,10 +19,13 @@ def analyze_traffic(dataset_path: str):
                 "bot_score": float(r["Bot_Probability_Score"])
             })
 
+    if not rows:
+        return [], 0.0
+
     session_counts = [r["sessions"] for r in rows]
-    # Filter non-outlier baseline (excluding top/bottom 10%)
+    # Filter non-outlier baseline (excluding top/bottom 10% when enough samples exist)
     sorted_sessions = sorted(session_counts)
-    trimmed_baseline = sorted_sessions[3:-3]
+    trimmed_baseline = sorted_sessions[3:-3] if len(sorted_sessions) > 6 else sorted_sessions
     baseline_mean = sum(trimmed_baseline) / len(trimmed_baseline)
 
     mean_sessions = sum(session_counts) / len(session_counts)
@@ -33,8 +36,8 @@ def analyze_traffic(dataset_path: str):
 
     anomalies = []
     for r in rows:
-        diff_pct = ((r["sessions"] - baseline_mean) / baseline_mean) * 100
-        z_score = (r["sessions"] - mean_sessions) / std_dev
+        diff_pct = ((r["sessions"] - baseline_mean) / baseline_mean) * 100 if baseline_mean > 0 else 0.0
+        z_score = (r["sessions"] - mean_sessions) / std_dev if std_dev > 0 else 0.0
         if abs(diff_pct) >= 70.0:
             anomalies.append((r, z_score, diff_pct))
 

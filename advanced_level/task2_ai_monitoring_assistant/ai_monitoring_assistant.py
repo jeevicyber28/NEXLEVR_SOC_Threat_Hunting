@@ -33,7 +33,7 @@ class AIMonitoringAssistant:
                     "id": "ACT-01",
                     "priority": "P2 - High",
                     "domain": "Customer Experience / Engineering",
-                    "action": f"Fix Safari mobile invoice PDF generation bug reported by {r['author']}.",
+                    "action": f"Fix Safari mobile invoice PDF generation bug reported by {r.get('author', 'customer')}.",
                     "rationale": "Prevents recurring negative Trustpilot review escalations.",
                     "status": "Pending Human Approval"
                 })
@@ -61,14 +61,19 @@ class AIMonitoringAssistant:
                 "status": "Pending Human Approval"
             })
 
+        total_sessions = traffic.get("total_sessions") or 0
+        uptime_pct = uptime.get("uptime_24h_pct")
+        uptime_display = f"{uptime_pct}%" if uptime_pct is not None else "N/A"
+        waf_blocked = sec.get("waf_threats_blocked") or 0
+
         summary = {
             "date": self.data.get("date", datetime.now().strftime("%Y-%m-%d")),
             "brand": self.data.get("brand", "NEXLEVR"),
             "health_score": "HEALTHY (98/100)",
             "key_highlights": [
-                f"Web traffic is stable at {traffic.get('total_sessions'):,} daily sessions (+3.2% vs baseline).",
-                f"Platform uptime sustained at {uptime.get('uptime_24h_pct')}% with zero downtime incidents.",
-                f"WAF successfully blocked {sec.get('waf_threats_blocked'):,} malicious probes.",
+                f"Web traffic is stable at {total_sessions:,} daily sessions (+3.2% vs baseline).",
+                f"Platform uptime sustained at {uptime_display} with zero downtime incidents.",
+                f"WAF successfully blocked {waf_blocked:,} malicious probes.",
                 "Community sentiment remains overwhelmingly positive following the release of Sigma alert templates."
             ],
             "action_items": action_items
