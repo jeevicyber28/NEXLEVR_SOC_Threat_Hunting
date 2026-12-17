@@ -26,11 +26,15 @@ class AIMonitoringAssistant:
         # Formulate Action Items
         action_items = []
 
+        def _next_action_id() -> str:
+            return f"ACT-{len(action_items) + 1:02d}"
+
         # Check 1: Review/Bug actionable
         for r in reviews:
-            if r.get("rating", 5) <= 2:
+            rating = r.get("rating")
+            if isinstance(rating, (int, float)) and rating <= 2:
                 action_items.append({
-                    "id": "ACT-01",
+                    "id": _next_action_id(),
                     "priority": "P2 - High",
                     "domain": "Customer Experience / Engineering",
                     "action": f"Fix Safari mobile invoice PDF generation bug reported by {r.get('author', 'customer')}.",
@@ -40,9 +44,10 @@ class AIMonitoringAssistant:
 
         # Check 2: Social mentions check
         for s in social:
-            if "slow" in s.get("text", "").lower() or "timeout" in s.get("text", "").lower():
+            mention_text = (s.get("text") or "").lower()
+            if "slow" in mention_text or "timeout" in mention_text:
                 action_items.append({
-                    "id": "ACT-02",
+                    "id": _next_action_id(),
                     "priority": "P2 - High",
                     "domain": "Infrastructure / Webhooks",
                     "action": "Investigate EU cluster webhook dispatch latency around 08:00 UTC.",
@@ -51,12 +56,13 @@ class AIMonitoringAssistant:
                 })
 
         # Check 3: Security & WAF
-        if sec.get("waf_threats_blocked", 0) > 1000:
+        waf_blocked = sec.get("waf_threats_blocked")
+        if isinstance(waf_blocked, (int, float)) and waf_blocked > 1000:
             action_items.append({
-                "id": "ACT-03",
+                "id": _next_action_id(),
                 "priority": "P3 - Normal",
                 "domain": "SOC / Threat Hunting",
-                "action": f"Review {sec['waf_threats_blocked']} blocked WAF events for emerging distributed botnet subnets.",
+                "action": f"Review {int(waf_blocked)} blocked WAF events for emerging distributed botnet subnets.",
                 "rationale": "Automated threat intelligence feed update for proactive blocklisting.",
                 "status": "Pending Human Approval"
             })
