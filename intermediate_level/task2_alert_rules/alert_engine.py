@@ -4,13 +4,19 @@ import re
 from typing import Any, Dict, List
 
 
+def _as_number(value: Any, default: float = 0.0) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    return float(value)
+
+
 def evaluate_alert_rules(telemetry_data: Dict[str, Any]) -> List[Dict[str, Any]]:
-    metrics = telemetry_data.get("metrics", {})
+    metrics = telemetry_data.get("metrics") or {}
     fired_alerts = []
 
     # Rule 1: Traffic Collapse >= 30%
-    curr_traffic = metrics.get("traffic_sessions_current", 0) or 0
-    base_traffic = metrics.get("traffic_sessions_baseline", 0) or 0
+    curr_traffic = _as_number(metrics.get("traffic_sessions_current"))
+    base_traffic = _as_number(metrics.get("traffic_sessions_baseline"))
     if base_traffic > 0:
         traffic_drop_pct = ((base_traffic - curr_traffic) / base_traffic) * 100
         if traffic_drop_pct >= 30.0:
@@ -44,8 +50,8 @@ def evaluate_alert_rules(telemetry_data: Dict[str, Any]) -> List[Dict[str, Any]]
         })
 
     # Rule 3: Latency & Core Web Vitals Degradation
-    p95 = metrics.get("p95_latency_ms", 0)
-    consec = metrics.get("latency_consecutive_breaches", 0)
+    p95 = _as_number(metrics.get("p95_latency_ms"))
+    consec = int(_as_number(metrics.get("latency_consecutive_breaches")))
     if p95 > 2500 and consec >= 3:
         fired_alerts.append({
             "rule_id": "ALERT-RULE-003",
@@ -56,8 +62,8 @@ def evaluate_alert_rules(telemetry_data: Dict[str, Any]) -> List[Dict[str, Any]]
         })
 
     # Rule 4: HTTP 5xx Server Error Rate Spike
-    total_req = metrics.get("total_requests_5min", 0)
-    errors_5xx = metrics.get("http_5xx_count", 0)
+    total_req = int(_as_number(metrics.get("total_requests_5min")))
+    errors_5xx = int(_as_number(metrics.get("http_5xx_count")))
     err_rate = (errors_5xx / total_req * 100) if total_req > 0 else 0
     if total_req >= 100 and err_rate >= 5.0:
         fired_alerts.append({
@@ -69,8 +75,8 @@ def evaluate_alert_rules(telemetry_data: Dict[str, Any]) -> List[Dict[str, Any]]
         })
 
     # Rule 5: Threat Hunting Credential Stuffing
-    failed_logins = metrics.get("failed_logins_per_min", 0)
-    target_users = metrics.get("failed_login_target_usernames", 0)
+    failed_logins = _as_number(metrics.get("failed_logins_per_min"))
+    target_users = int(_as_number(metrics.get("failed_login_target_usernames")))
     if failed_logins > 50 and target_users > 15:
         fired_alerts.append({
             "rule_id": "ALERT-RULE-005",
