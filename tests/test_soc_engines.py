@@ -88,8 +88,14 @@ class TestAlertEngine(unittest.TestCase):
     def test_zero_baseline_and_missing_review_fields_do_not_crash(self):
         sparse = {
             "metrics": {
-                "traffic_sessions_current": 0,
+                "traffic_sessions_current": None,
                 "traffic_sessions_baseline": 0,
+                "p95_latency_ms": None,
+                "latency_consecutive_breaches": None,
+                "total_requests_5min": None,
+                "http_5xx_count": None,
+                "failed_logins_per_min": None,
+                "failed_login_target_usernames": None,
                 "social_review": {"rating": None, "author_followers": None, "text": None},
             }
         }
@@ -131,7 +137,26 @@ class TestTriageAndAssistant(unittest.TestCase):
             summary = assistant.generate_executive_summary()
             self.assertEqual(summary["date"], "2026-12-08")
             self.assertEqual(len(summary["action_items"]), 2)
+            self.assertEqual([a["id"] for a in summary["action_items"]], ["ACT-01", "ACT-02"])
             self.assertIn("N/A", summary["key_highlights"][1])
+
+    def test_monitoring_assistant_handles_none_fields_and_multiple_actions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sparse_json = Path(tmp) / "nulls.json"
+            sparse_json.write_text(
+                json.dumps({
+                    "date": "2026-12-17",
+                    "signals": {
+                        "customer_feedback": [{"rating": None}, {"rating": 1}, {"rating": 2}],
+                        "social_mentions": [{"text": None}, {"text": "API timeout"}],
+                        "threat_and_security": {"waf_threats_blocked": None},
+                    },
+                }),
+                encoding="utf-8",
+            )
+            assistant = AIMonitoringAssistant(str(sparse_json))
+            summary = assistant.generate_executive_summary()
+            self.assertEqual([a["id"] for a in summary["action_items"]], ["ACT-01", "ACT-02", "ACT-03"])
 
 
 if __name__ == "__main__":
