@@ -17,8 +17,9 @@ def evaluate_triage_accuracy(csv_path: str):
                 matches += 1
             else:
                 mismatches.append(r)
-                err_category = r["AI_Error_Analysis"].split(":")[0]
-                error_types[err_category] += 1
+                raw_analysis = (r.get("AI_Error_Analysis") or "").strip()
+                err_category = raw_analysis.split(":")[0].strip() if raw_analysis else "Uncategorized"
+                error_types[err_category or "Uncategorized"] += 1
 
     accuracy_pct = (matches / total) * 100 if total > 0 else 0.0
 
