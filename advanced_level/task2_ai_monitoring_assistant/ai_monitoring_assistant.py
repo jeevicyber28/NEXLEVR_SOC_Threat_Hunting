@@ -1,7 +1,12 @@
 import json
+import math
 import os
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict
+
+
+def _is_finite_number(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
 
 
 class AIMonitoringAssistant:
@@ -32,7 +37,7 @@ class AIMonitoringAssistant:
         # Check 1: Review/Bug actionable
         for r in reviews:
             rating = r.get("rating")
-            if isinstance(rating, (int, float)) and rating <= 2:
+            if _is_finite_number(rating) and rating <= 2:
                 action_items.append({
                     "id": _next_action_id(),
                     "priority": "P2 - High",
@@ -44,7 +49,8 @@ class AIMonitoringAssistant:
 
         # Check 2: Social mentions check
         for s in social:
-            mention_text = (s.get("text") or "").lower()
+            raw_text = s.get("text")
+            mention_text = raw_text.lower() if isinstance(raw_text, str) else ""
             if "slow" in mention_text or "timeout" in mention_text:
                 action_items.append({
                     "id": _next_action_id(),
@@ -56,31 +62,41 @@ class AIMonitoringAssistant:
                 })
 
         # Check 3: Security & WAF
-        waf_blocked = sec.get("waf_threats_blocked")
-        if isinstance(waf_blocked, (int, float)) and waf_blocked > 1000:
+        raw_waf = sec.get("waf_threats_blocked")
+        waf_blocked = int(raw_waf) if _is_finite_number(raw_waf) else 0
+        if waf_blocked > 1000:
             action_items.append({
                 "id": _next_action_id(),
                 "priority": "P3 - Normal",
                 "domain": "SOC / Threat Hunting",
-                "action": f"Review {int(waf_blocked)} blocked WAF events for emerging distributed botnet subnets.",
+                "action": f"Review {waf_blocked} blocked WAF events for emerging distributed botnet subnets.",
                 "rationale": "Automated threat intelligence feed update for proactive blocklisting.",
                 "status": "Pending Human Approval"
             })
 
-        total_sessions = traffic.get("total_sessions") or 0
-        uptime_pct = uptime.get("uptime_24h_pct")
+        raw_sessions = traffic.get("total_sessions")
+        total_sessions = int(raw_sessions) if _is_finite_number(raw_sessions) else 0
+        raw_uptime = uptime.get("uptime_24h_pct")
+        uptime_pct = float(raw_uptime) if _is_finite_number(raw_uptime) else None
         uptime_display = f"{uptime_pct}%" if uptime_pct is not None else "N/A"
-        waf_blocked = sec.get("waf_threats_blocked") or 0
+
+        high_priority_count = sum(1 for item in action_items if item["priority"].startswith("P2"))
+        if uptime_pct is not None and uptime_pct < 99.0:
+            health_score = f"DEGRADED ({uptime_pct:.2f}% uptime)"
+        elif high_priority_count > 0:
+            health_score = f"ATTENTION REQUIRED ({high_priority_count} P2 item(s))"
+        else:
+            health_score = "HEALTHY"
 
         summary = {
             "date": self.data.get("date", datetime.now().strftime("%Y-%m-%d")),
             "brand": self.data.get("brand", "NEXLEVR"),
-            "health_score": "HEALTHY (98/100)",
+            "health_score": health_score,
             "key_highlights": [
-                f"Web traffic is stable at {total_sessions:,} daily sessions (+3.2% vs baseline).",
-                f"Platform uptime sustained at {uptime_display} with zero downtime incidents.",
+                f"Web traffic is stable at {total_sessions:,} daily sessions.",
+                f"Platform uptime reported at {uptime_display}.",
                 f"WAF successfully blocked {waf_blocked:,} malicious probes.",
-                "Community sentiment remains overwhelmingly positive following the release of Sigma alert templates."
+                "Community sentiment signals reviewed alongside automated alerts."
             ],
             "action_items": action_items
         }
@@ -89,16 +105,16 @@ class AIMonitoringAssistant:
 
     def export_briefing_markdown(self, summary: Dict[str, Any], output_path: str) -> None:
         lines = [
-            f"# NEXLEVR Executive Daily Intelligence Briefing",
+            "# NEXLEVR Executive Daily Intelligence Briefing",
             f"**Date:** {summary['date']} | **Brand:** {summary['brand']} | **System Health:** {summary['health_score']}\n",
-            f"## 1. Automated Signal Highlights",
+            "## 1. Automated Signal Highlights",
         ]
         for h in summary["key_highlights"]:
             lines.append(f"- {h}")
 
         lines.extend([
             f"\n## 2. Action List for Human Approval ({len(summary['action_items'])} Items Drafted)",
-            f"The following proactive actions have been synthesized by the AI Assistant and require operator sign-off:\n"
+            "The following proactive actions have been synthesized by the AI Assistant and require operator sign-off:\n"
         ])
 
         for act in summary["action_items"]:
@@ -106,7 +122,7 @@ class AIMonitoringAssistant:
                 f"### [{act['priority']}] {act['id']}: {act['action']}",
                 f"- **Domain:** {act['domain']}",
                 f"- **Rationale:** {act['rationale']}",
-                f"- **Approval Status:** `[ ] Approved by Operator`\n"
+                "- **Approval Status:** `[ ] Approved by Operator`\n"
             ])
 
         with open(output_path, "w", encoding="utf-8") as f:
