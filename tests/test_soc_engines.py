@@ -101,6 +101,18 @@ class TestAlertEngine(unittest.TestCase):
         }
         self.assertEqual(evaluate_alert_rules(sparse), [])
 
+    def test_rejects_bool_nan_inf_and_non_string_review_text(self):
+        malformed = {
+            "metrics": {
+                "traffic_sessions_current": float("nan"),
+                "traffic_sessions_baseline": float("inf"),
+                "p95_latency_ms": float("inf"),
+                "latency_consecutive_breaches": 5,
+                "social_review": {"rating": False, "author_followers": 999, "text": ["breach"]},
+            }
+        }
+        self.assertEqual(evaluate_alert_rules(malformed), [])
+
 
 class TestTriageAndAssistant(unittest.TestCase):
     def test_triage_accuracy_benchmark_and_empty_csv(self):
@@ -118,6 +130,23 @@ class TestTriageAndAssistant(unittest.TestCase):
             empty_stats = evaluate_triage_accuracy(str(empty_csv))
             self.assertEqual(empty_stats["total"], 0)
             self.assertEqual(empty_stats["accuracy_pct"], 0.0)
+
+    def test_triage_handles_utf8_bom_and_missing_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bom_csv = Path(tmp) / "bom.csv"
+            bom_csv.write_text(
+                "\n".join([
+                    "Message_ID,Customer_Message,Human_Urgency,Human_Topic,AI_Urgency,AI_Topic,Agreement_Status,AI_Error_Analysis",
+                    "M1,“Alert delayed” — urgent,High,Alerts,High,Alerts,Match,",
+                    "M2,Missing status row,Low,UI,High,Billing,,",
+                ]),
+                encoding="utf-8-sig",
+            )
+            stats = evaluate_triage_accuracy(str(bom_csv))
+            self.assertEqual(stats["total"], 2)
+            self.assertEqual(stats["matches"], 1)
+            self.assertEqual(stats["mismatches"], 1)
+            self.assertEqual(stats["error_types"], {"Uncategorized": 1})
 
     def test_monitoring_assistant_handles_sparse_signals(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -139,17 +168,19 @@ class TestTriageAndAssistant(unittest.TestCase):
             self.assertEqual(len(summary["action_items"]), 2)
             self.assertEqual([a["id"] for a in summary["action_items"]], ["ACT-01", "ACT-02"])
             self.assertIn("N/A", summary["key_highlights"][1])
+            self.assertIn("ATTENTION REQUIRED", summary["health_score"])
 
-    def test_monitoring_assistant_handles_none_fields_and_multiple_actions(self):
+    def test_monitoring_assistant_handles_none_fields_bool_rating_and_degraded_uptime(self):
         with tempfile.TemporaryDirectory() as tmp:
             sparse_json = Path(tmp) / "nulls.json"
             sparse_json.write_text(
                 json.dumps({
-                    "date": "2026-12-17",
+                    "date": "2026-12-25",
                     "signals": {
-                        "customer_feedback": [{"rating": None}, {"rating": 1}, {"rating": 2}],
+                        "uptime_and_health": {"uptime_24h_pct": 97.5},
+                        "customer_feedback": [{"rating": False}, {"rating": None}, {"rating": 1}, {"rating": 2}],
                         "social_mentions": [{"text": None}, {"text": "API timeout"}],
-                        "threat_and_security": {"waf_threats_blocked": None},
+                        "threat_and_security": {"waf_threats_blocked": True},
                     },
                 }),
                 encoding="utf-8",
@@ -157,6 +188,8 @@ class TestTriageAndAssistant(unittest.TestCase):
             assistant = AIMonitoringAssistant(str(sparse_json))
             summary = assistant.generate_executive_summary()
             self.assertEqual([a["id"] for a in summary["action_items"]], ["ACT-01", "ACT-02", "ACT-03"])
+            self.assertTrue(summary["health_score"].startswith("DEGRADED"))
+            self.assertIn("0 malicious probes", summary["key_highlights"][2])
 
 
 if __name__ == "__main__":
