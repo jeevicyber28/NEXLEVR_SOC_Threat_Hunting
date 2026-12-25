@@ -9,11 +9,12 @@ def evaluate_triage_accuracy(csv_path: str):
     mismatches = []
     error_types = Counter()
 
-    with open(csv_path, "r", encoding="utf-8") as f:
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         for r in reader:
             total += 1
-            if r["Agreement_Status"] == "Match":
+            status = (r.get("Agreement_Status") or "").strip()
+            if status == "Match":
                 matches += 1
             else:
                 mismatches.append(r)
@@ -39,10 +40,12 @@ def evaluate_triage_accuracy(csv_path: str):
 
     print("\nDetailed Review of AI Mistakes:")
     for m in mismatches:
-        print(f"\n[{m['Message_ID']}] Text: \"{m['Customer_Message'][:60]}...\"")
-        print(f"   Human Ground Truth : Urgency: {m['Human_Urgency']} | Topic: {m['Human_Topic']}")
-        print(f"   AI Model Prediction: Urgency: {m['AI_Urgency']} | Topic: {m['AI_Topic']}")
-        print(f"   Analysis: {m['AI_Error_Analysis']}")
+        msg_id = m.get("Message_ID") or "UNKNOWN"
+        msg_text = (m.get("Customer_Message") or "")[:60]
+        print(f"\n[{msg_id}] Text: \"{msg_text}...\"")
+        print(f"   Human Ground Truth : Urgency: {m.get('Human_Urgency', '')} | Topic: {m.get('Human_Topic', '')}")
+        print(f"   AI Model Prediction: Urgency: {m.get('AI_Urgency', '')} | Topic: {m.get('AI_Topic', '')}")
+        print(f"   Analysis: {m.get('AI_Error_Analysis', '')}")
 
     return {
         "total": total,
