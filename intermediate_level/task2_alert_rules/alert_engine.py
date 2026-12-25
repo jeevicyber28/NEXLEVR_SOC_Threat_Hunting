@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 from typing import Any, Dict, List
@@ -7,7 +8,8 @@ from typing import Any, Dict, List
 def _as_number(value: Any, default: float = 0.0) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return default
-    return float(value)
+    num = float(value)
+    return num if math.isfinite(num) else default
 
 
 def evaluate_alert_rules(telemetry_data: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -31,12 +33,16 @@ def evaluate_alert_rules(telemetry_data: Dict[str, Any]) -> List[Dict[str, Any]]
     # Rule 2: Escalated Negative Sentiment
     rev = metrics.get("social_review") or {}
     keywords = ["breach", "scam", "data leak", "down", "unauthorized"]
-    has_keyword = any(re.search(rf"\b{k}\b", rev.get("text", "") or "", re.I) for k in keywords)
+    raw_text = rev.get("text")
+    rev_text = raw_text if isinstance(raw_text, str) else ""
+    has_keyword = any(re.search(rf"\b{k}\b", rev_text, re.I) for k in keywords)
     rating = rev.get("rating", 5)
     followers = rev.get("author_followers", 0)
+    valid_rating = not isinstance(rating, bool) and isinstance(rating, (int, float)) and math.isfinite(rating)
+    valid_followers = not isinstance(followers, bool) and isinstance(followers, (int, float)) and math.isfinite(followers)
     if (
-        isinstance(rating, (int, float))
-        and isinstance(followers, (int, float))
+        valid_rating
+        and valid_followers
         and rating <= 1
         and followers > 500
         and has_keyword
